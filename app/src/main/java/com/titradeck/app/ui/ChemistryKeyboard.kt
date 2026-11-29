@@ -1,6 +1,12 @@
 package com.titradeck.app.ui
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,9 +18,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -29,14 +38,59 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.TextUnit
 import com.titradeck.app.chemistry.InputKind
+
+@Composable
+internal fun chemistryCursorModifier(base: Modifier, value: TextFieldValue, visible: Boolean): Modifier {
+    val textMeasurer = rememberTextMeasurer()
+    val textStyle = MaterialTheme.typography.bodyLarge
+    val layout = remember(value.text, textStyle) {
+        textMeasurer.measure(
+            androidx.compose.ui.text.AnnotatedString(value.text),
+            style = textStyle,
+        )
+    }
+    val cursor = layout.getCursorRect(value.selection.end.coerceIn(0, value.text.length))
+    val density = LocalDensity.current
+    val x = with(density) { 16.dp.toPx() + 2.dp.toPx() } + cursor.left
+    // OutlinedTextField positions its focused single-line content below the floating label.
+    // Keep the measured cursor height so the caret follows the text metrics.
+    val y = with(density) { 24.dp.toPx() } + cursor.top
+    val height = cursor.height
+    val stroke = with(density) { 1.5.dp.toPx() }
+    val color = MaterialTheme.colorScheme.primary
+    val transition = rememberInfiniteTransition(label = "chemistry_cursor_blink")
+    val alpha = transition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = keyframes {
+                durationMillis = 1000
+                1f at 0
+                1f at 450
+                0f at 500
+                0f at 1000
+            },
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "chemistry_cursor_alpha",
+    )
+    return base.drawWithContent {
+        drawContent()
+        if (visible) drawLine(color.copy(alpha = alpha.value), Offset(x, y), Offset(x, y + height), strokeWidth = stroke)
+    }
+}
 
 private enum class KeyboardPage { SYMBOLS, ELEMENTS, LETTERS }
 
@@ -67,8 +121,7 @@ internal fun ChemistryKeyboard(
     onInsert: (String) -> Unit,
     onDelete: () -> Unit,
     onNewline: () -> Unit,
-    onSystemKeyboard: () -> Unit,
-    systemKeyboardActive: Boolean,
+    onCollapse: () -> Unit,
 ) {
     var page by remember(kind) {
         mutableStateOf(if (kind == InputKind.CHEMICAL_FORMULA) KeyboardPage.ELEMENTS else KeyboardPage.SYMBOLS)
@@ -88,25 +141,27 @@ internal fun ChemistryKeyboard(
                 PageButton("123", "数字与符号", page == KeyboardPage.SYMBOLS, Modifier.weight(1f)) { page = KeyboardPage.SYMBOLS }
                 PageButton("⚗", "元素符号", page == KeyboardPage.ELEMENTS, Modifier.weight(1f)) { page = KeyboardPage.ELEMENTS }
                 PageButton("ABC", "字母键盘", page == KeyboardPage.LETTERS, Modifier.weight(1f)) { page = KeyboardPage.LETTERS }
-                PageButton("⌨", "系统键盘", systemKeyboardActive, Modifier.weight(1f), onSystemKeyboard)
-            }
-            if (!systemKeyboardActive) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
-                Box(
-                    modifier = Modifier.fillMaxWidth().height(190.dp),
-                    contentAlignment = Alignment.TopCenter,
-                ) {
-                    when (page) {
-                        KeyboardPage.SYMBOLS -> SymbolsPage(kind, onInsert)
-                        KeyboardPage.ELEMENTS -> ElementsPage(onInsert)
-                        KeyboardPage.LETTERS -> LettersPage(shift, { shift = !shift }, onInsert)
-                    }
+                PageIconButton("收起键盘", Modifier.width(48.dp), onCollapse) {
+                    KeyboardCollapseIcon(Modifier.size(18.dp))
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    KeyButton("", Modifier.weight(1f).height(38.dp), "空格") { onInsert(" ") }
-                    KeyButton("⌫", Modifier.width(52.dp).height(38.dp), "删除", 20.sp) { onDelete() }
-                    KeyButton("↵", Modifier.width(52.dp).height(38.dp), "换行", 30.sp) { onNewline() }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+            Box(
+                modifier = Modifier.fillMaxWidth().height(190.dp),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                when (page) {
+                    KeyboardPage.SYMBOLS -> SymbolsPage(kind, onInsert)
+                    KeyboardPage.ELEMENTS -> ElementsPage(onInsert)
+                    KeyboardPage.LETTERS -> LettersPage(shift, { shift = !shift }, onInsert)
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                KeyButton("", Modifier.weight(1f).height(38.dp), "空格") { onInsert(" ") }
+                KeyButton("⌫", Modifier.width(52.dp).height(38.dp), "删除", 20.sp) { onDelete() }
+                IconKeyButton(Modifier.width(52.dp).height(38.dp), "换行", onNewline) {
+                    ReturnKeyIcon(Modifier.size(20.dp))
                 }
             }
         }
@@ -124,9 +179,9 @@ private fun SymbolsPage(
         listOf("⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹"),
         listOf("₀", "₁", "₂", "₃", "₄", "₅", "₆", "₇", "₈", "₉"),
         if (kind == InputKind.CHEMICAL_EQUATION) {
-            listOf("(aq)", "(s)", "(g)", "(l)", "→", "⇌", ":")
+            listOf("(aq)", "(s)", "(g)", "(l)", "→", "⇌", ":", "⁺", "⁻", "₊", "₋")
         } else {
-            listOf("(aq)", "(s)", "(g)", "(l)", "→", "[", "]")
+            listOf("(aq)", "(s)", "(g)", "(l)", "→", "[", "]", "⁺", "⁻", "₊", "₋")
         },
     )
     Column(
@@ -189,6 +244,17 @@ private fun PageButton(label: String, description: String, selected: Boolean, mo
 }
 
 @Composable
+private fun PageIconButton(description: String, modifier: Modifier, onClick: () -> Unit, icon: @Composable () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = modifier.height(34.dp).semantics { contentDescription = description },
+        contentPadding = PaddingValues(0.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
+        shape = RoundedCornerShape(8.dp),
+    ) { icon() }
+}
+
+@Composable
 private fun KeyButton(label: String, modifier: Modifier, description: String? = null, fontSize: TextUnit = 13.sp, onClick: () -> Unit) {
     Button(
         onClick = onClick,
@@ -197,4 +263,46 @@ private fun KeyButton(label: String, modifier: Modifier, description: String? = 
         colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
         shape = RoundedCornerShape(8.dp),
     ) { Text(label, fontSize = fontSize, textAlign = TextAlign.Center, maxLines = 1) }
+}
+
+@Composable
+private fun IconKeyButton(modifier: Modifier, description: String, onClick: () -> Unit, icon: @Composable () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = modifier.semantics { contentDescription = description },
+        contentPadding = PaddingValues(0.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
+        shape = RoundedCornerShape(8.dp),
+    ) { icon() }
+}
+
+@Composable
+private fun ReturnKeyIcon(modifier: Modifier = Modifier) {
+    val color = MaterialTheme.colorScheme.onSurface
+    Canvas(modifier) {
+        val stroke = 1.8.dp.toPx()
+        val left = size.width * 0.18f
+        val right = size.width * 0.82f
+        val top = size.height * 0.24f
+        val bottom = size.height * 0.72f
+        val arrowTip = size.width * 0.14f
+        val arrowHeight = size.height * 0.18f
+        drawLine(color, Offset(right, top), Offset(right, bottom), strokeWidth = stroke, cap = StrokeCap.Round)
+        drawLine(color, Offset(right, bottom), Offset(left, bottom), strokeWidth = stroke, cap = StrokeCap.Round)
+        drawLine(color, Offset(left, bottom), Offset(arrowTip + size.width * 0.18f, bottom - arrowHeight), strokeWidth = stroke, cap = StrokeCap.Round)
+        drawLine(color, Offset(left, bottom), Offset(arrowTip + size.width * 0.18f, bottom + arrowHeight), strokeWidth = stroke, cap = StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun KeyboardCollapseIcon(modifier: Modifier = Modifier) {
+    val color = MaterialTheme.colorScheme.onSurface
+    Canvas(modifier) {
+        val stroke = 1.8.dp.toPx()
+        val centerX = size.width / 2f
+        val top = size.height * 0.35f
+        val centerY = size.height * 0.67f
+        drawLine(color, Offset(size.width * 0.2f, top), Offset(centerX, centerY), strokeWidth = stroke, cap = StrokeCap.Round)
+        drawLine(color, Offset(centerX, centerY), Offset(size.width * 0.8f, top), strokeWidth = stroke, cap = StrokeCap.Round)
+    }
 }

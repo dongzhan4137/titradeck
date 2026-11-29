@@ -45,8 +45,14 @@ fun displaySavedResult(toolId: String, inputs: Map<String, String>, result: Calc
         }
     }
     when (toolId) {
-        "balance", "stoichiometry" -> runCatching { EquationBalancer.balance(inputs["equation"].orEmpty()) }.getOrNull()
-            ?.species?.forEach { formulas += it.formula; formulas += it.parsed.normalizedFormula }
+        "balance", "stoichiometry" -> {
+            val input = inputs["equation"].orEmpty()
+            val equation = if (toolId == "balance") input.lineSequence().filter(String::isNotBlank).singleOrNull() else input
+            if (equation != null) {
+                runCatching { EquationBalancer.balance(equation) }.getOrNull()
+                    ?.species?.forEach { formulas += it.formula; formulas += it.parsed.normalizedFormula }
+            }
+        }
         "molar_mass", "unsaturation" -> add(inputs["formula"].orEmpty())
     }
     if (toolId in setOf("empirical", "unsaturation", "organic_lookup")) {

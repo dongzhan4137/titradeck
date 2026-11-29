@@ -1,6 +1,7 @@
 package com.titradeck.app.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
@@ -16,17 +17,26 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isUnspecified
 import androidx.compose.ui.unit.sp
 import com.titradeck.app.chemistry.mathTextToLatex
 import ru.noties.jlatexmath.JLatexMathDrawable
 
-/** Renders the whole balanced equation in TeX, wrapping at word boundaries when necessary. */
+/** Renders each balanced equation in TeX, wrapping at word boundaries when necessary. */
 @Composable
 fun EquationText(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+    val equations = remember(text) { text.lines() }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        equations.forEach { equation -> EquationLine(equation, style, color) }
+    }
+}
+
+@Composable
+private fun EquationLine(text: String, style: TextStyle, color: Color) {
     val density = LocalDensity.current
     val initialSize = if (style.fontSize.isUnspecified) 20f else style.fontSize.value
-    BoxWithConstraints(modifier) {
+    BoxWithConstraints {
         val widthPx = constraints.maxWidth
         val lines = remember(text, initialSize, color, widthPx, density.density, density.fontScale) {
             fun drawable(value: String, size: Float): JLatexMathDrawable? {

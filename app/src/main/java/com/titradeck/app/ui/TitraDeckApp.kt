@@ -73,6 +73,7 @@ fun TitraDeckApp() {
     var backgroundHex by remember { mutableStateOf(store.backgroundHex) }
     var themeHex by remember { mutableStateOf(store.themeHex) }
     var appearance by remember { mutableStateOf(store.appearance) }
+    var useSystemKeyboard by remember { mutableStateOf(store.useSystemKeyboard) }
     var tab by rememberSaveable { mutableStateOf("计算") }
     var returnTab by rememberSaveable { mutableStateOf("计算") }
     val screenStates = rememberSaveableStateHolder()
@@ -161,7 +162,7 @@ fun TitraDeckApp() {
                                 when {
                                 visibleScreen == "tool:compound_lookup" -> CompoundLookupScreen(onBack = { closeTool() })
                                 visibleTool != null -> {
-                                    CalculatorScreen(visibleTool, inputs, result, error, busy,
+                                    CalculatorScreen(visibleTool, inputs, result, error, busy, useSystemKeyboard,
                                         onBack = { closeTool() },
                                         onValue = { key, value ->
                                             val changed = if (visibleTool.id == "fraction" && key == "kind") {
@@ -187,9 +188,11 @@ fun TitraDeckApp() {
                                     tools.firstOrNull { it.id == entry.toolId }?.let { openTool(it, entry.inputs, displaySavedResult(entry.toolId, entry.inputs, entry.result)) }
                                 }, onChanged = { historyVersion++ })
                                 else -> SettingsScreen(backgroundHex, appearance, themeHex,
+                                    useSystemKeyboard = useSystemKeyboard,
                                     onBackground = { backgroundHex = it; store.backgroundHex = it },
                                     onAppearance = { appearance = it; store.appearance = it },
-                                    onThemeColor = { themeHex = it; store.themeHex = it })
+                                    onThemeColor = { themeHex = it; store.themeHex = it },
+                                    onKeyboardMode = { useSystemKeyboard = it; store.useSystemKeyboard = it })
                                 }
                               }
                             }
@@ -284,7 +287,7 @@ fun SearchField(value: String, onChange: (String) -> Unit, label: String) {
 }
 
 @Composable
-private fun CalculatorScreen(tool: ToolDefinition, values: Map<String, String>, result: CalculationResult?, error: String?, busy: Boolean,
+private fun CalculatorScreen(tool: ToolDefinition, values: Map<String, String>, result: CalculationResult?, error: String?, busy: Boolean, useSystemKeyboard: Boolean,
     onBack: () -> Unit, onValue: (String, String) -> Unit, onCalculate: () -> Unit, onReset: () -> Unit) {
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
@@ -292,10 +295,9 @@ private fun CalculatorScreen(tool: ToolDefinition, values: Map<String, String>, 
     val scope = rememberCoroutineScope()
     val fieldsByKey = remember(tool) { tool.fields.associateBy { it.key } }
     var keyboardTarget by remember(tool) { mutableStateOf<KeyboardTarget?>(null) }
-    var systemKeyboardVisible by remember(tool) { mutableStateOf(false) }
     fun showKeyboard(id: String, kind: InputKind, text: String, selectionStart: Int, selectionEnd: Int, commit: (String) -> Unit) {
+        if (useSystemKeyboard) return
         keyboardTarget = KeyboardTarget(id, kind, text, selectionStart.coerceIn(0, text.length), selectionEnd.coerceIn(0, text.length), commit)
-        systemKeyboardVisible = false
         keyboard?.hide()
     }
     fun syncKeyboard(id: String, text: String) {
@@ -333,8 +335,14 @@ private fun CalculatorScreen(tool: ToolDefinition, values: Map<String, String>, 
             keyboardTarget = target.copy(text = nextText, selectionStart = previous, selectionEnd = previous)
         }
     }
-    LaunchedEffect(systemKeyboardVisible, keyboardTarget?.id) {
-        if (systemKeyboardVisible && keyboardTarget != null) keyboard?.show() else keyboard?.hide()
+    LaunchedEffect(useSystemKeyboard) {
+        if (useSystemKeyboard) {
+            keyboardTarget = null
+            keyboard?.hide()
+        } else {
+            focus.clearFocus()
+            keyboard?.hide()
+        }
     }
     val inputFields = remember(tool) {
         // Only hide a referenced field when it is a real choice list. This keeps
@@ -356,7 +364,7 @@ private fun CalculatorScreen(tool: ToolDefinition, values: Map<String, String>, 
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text("‹  返回") }
             Text(tool.category.label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton(onClick = { keyboardTarget = null; systemKeyboardVisible = false; onReset(); scope.launch { listState.animateScrollToItem(0) } }, enabled = !busy) { Text("示例") }
+            TextButton(onClick = { keyboardTarget = null; onReset(); scope.launch { listState.animateScrollToItem(0) } }, enabled = !busy) { Text("示例") }
         }
         LazyColumn(modifier = Modifier.weight(1f).testTag("calculator_list"), state = listState, contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item { ScreenHeading(tool.title, tool.subtitle) }
@@ -371,7 +379,7 @@ private fun CalculatorScreen(tool: ToolDefinition, values: Map<String, String>, 
                         onValueChange = {},
                         label = { Text("目标数值") },
                         placeholder = { Text("待计算") },
-                        modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) { keyboardTarget = null; systemKeyboardVisible = false } },
+                        modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) keyboardTarget = null },
                         shape = MaterialTheme.shapes.medium,
                         readOnly = true,
                         singleLine = true,
@@ -385,7 +393,7 @@ private fun CalculatorScreen(tool: ToolDefinition, values: Map<String, String>, 
                         value,
                         !busy,
                         onKeyboardFocus = { id, kind, text, start, end, commit -> showKeyboard(id, kind, text, start, end, commit) },
-                        customKeyboardActive = { id -> keyboardTarget?.id == id && !systemKeyboardVisible },
+                        customKeyboardActive = { id -> keyboardTarget?.id == id },
                         keyboardSelection = { id -> keyboardTarget?.takeIf { it.id == id }?.let { TextRange(it.selectionStart, it.selectionEnd) } },
                         onSelectionChanged = { id, selection -> syncKeyboardSelection(id, selection) },
                     ) { updated ->
@@ -398,7 +406,7 @@ private fun CalculatorScreen(tool: ToolDefinition, values: Map<String, String>, 
                     InputField(field, value, busy, tool.id, field.key == values["unknown"],
                         enabled = tool.id != "unit_converter" || field.key != "molarMass" ||
                             PhysicalMath.hasDifferentDimensions(values["fromUnit"].orEmpty(), values["toUnit"].orEmpty()),
-                        customKeyboardActive = keyboardTarget?.id == field.key && !systemKeyboardVisible,
+                        customKeyboardActive = keyboardTarget?.id == field.key,
                         keyboardSelection = keyboardTarget?.takeIf { it.id == field.key }?.let { TextRange(it.selectionStart, it.selectionEnd) },
                         onSelectionChanged = { selection -> syncKeyboardSelection(field.key, selection) },
                         unitSelector = unit?.let { unitField ->
@@ -424,7 +432,7 @@ private fun CalculatorScreen(tool: ToolDefinition, values: Map<String, String>, 
                         requirement,
                         values,
                         busy,
-                        customKeyboardActive = keyboardTarget?.id == requirement.key && !systemKeyboardVisible,
+                        customKeyboardActive = keyboardTarget?.id == requirement.key,
                         keyboardSelection = keyboardTarget?.takeIf { it.id == requirement.key }?.let { TextRange(it.selectionStart, it.selectionEnd) },
                         onSelectionChanged = { selection -> syncKeyboardSelection(requirement.key, selection) },
                         onKeyboardFocus = { id, kind, text, start, end, commit -> showKeyboard(id, kind, text, start, end, commit) },
@@ -440,7 +448,7 @@ private fun CalculatorScreen(tool: ToolDefinition, values: Map<String, String>, 
                     if (error != null) Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium) {
                         Text(error, Modifier.padding(16.dp).fillMaxWidth(), color = MaterialTheme.colorScheme.onErrorContainer)
                     }
-                    Button(onClick = { keyboardTarget = null; systemKeyboardVisible = false; focus.clearFocus(); keyboard?.hide(); onCalculate() }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
+                    Button(onClick = { keyboardTarget = null; focus.clearFocus(); keyboard?.hide(); onCalculate() }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
                         if (busy) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(12.dp)) }
                         Text(if (busy) "正在计算…" else "开始计算", style = MaterialTheme.typography.titleMedium)
                     }
@@ -461,31 +469,17 @@ private fun CalculatorScreen(tool: ToolDefinition, values: Map<String, String>, 
                     kind = target.kind,
                     onInsert = { text -> replaceKeyboardSelection(text) },
                     onDelete = { deleteKeyboardSelection() },
-                    onNewline = { replaceKeyboardSelection("\n") },
-                    onSystemKeyboard = {
-                        systemKeyboardVisible = !systemKeyboardVisible
-                        if (!systemKeyboardVisible) keyboard?.hide()
+                    onNewline = {
+                        if (fieldsByKey[target.id]?.multiline == true) {
+                            replaceKeyboardSelection("\n")
+                        }
                     },
-                    systemKeyboardActive = systemKeyboardVisible,
+                    onCollapse = {
+                        keyboardTarget = null
+                        focus.clearFocus()
+                        keyboard?.hide()
+                    },
                 )
-            }
-        }
-        AnimatedVisibility(visible = keyboardTarget != null && systemKeyboardVisible, enter = fadeIn(tween(120)), exit = fadeOut(tween(100))) {
-            Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 2.dp) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("系统键盘", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                    IconButton(
-                        onClick = { systemKeyboardVisible = false; keyboard?.hide() },
-                        modifier = Modifier.semantics { contentDescription = "切换自带键盘" },
-                    ) { Text("⌨") }
-                    IconButton(
-                        onClick = { keyboardTarget = null; systemKeyboardVisible = false; focus.clearFocus(); keyboard?.hide() },
-                        modifier = Modifier.semantics { contentDescription = "收起键盘" },
-                    ) { Text("⌄") }
-                }
             }
         }
     }
@@ -506,6 +500,7 @@ private fun ConversionRequirementInput(
     val unit = requirement.unitKey?.let { values[it] ?: requirement.defaultUnit }
     val commit: (String) -> Unit = { onValue(requirement.key, it.take(100)) }
     val textValue = TextFieldValue(value, keyboardSelection ?: TextRange(value.length))
+    var fieldFocused by remember { mutableStateOf(false) }
     OutlinedTextField(
         value = textValue,
         onValueChange = { changed -> onValue(requirement.key, changed.text.take(100)); onSelectionChanged(changed.selection) },
@@ -513,9 +508,14 @@ private fun ConversionRequirementInput(
         supportingText = requirement.hint.takeIf { it.isNotBlank() }?.let { hint -> { Text(hint) } },
         enabled = !busy,
         singleLine = true,
-        modifier = Modifier.fillMaxWidth().onFocusChanged {
-            if (it.isFocused && !busy) onKeyboardFocus(requirement.key, InputKind.NUMBER, value, textValue.selection.start, textValue.selection.end, commit)
-        },
+        modifier = chemistryCursorModifier(
+            Modifier.fillMaxWidth().onFocusChanged {
+                fieldFocused = it.isFocused
+                if (it.isFocused && !busy) onKeyboardFocus(requirement.key, InputKind.NUMBER, value, textValue.selection.start, textValue.selection.end, commit)
+            },
+            textValue,
+            customKeyboardActive && fieldFocused,
+        ),
         shape = MaterialTheme.shapes.medium,
         colors = OutlinedTextFieldDefaults.colors(cursorColor = MaterialTheme.colorScheme.primary),
         readOnly = customKeyboardActive,
@@ -564,14 +564,20 @@ private fun InputField(field: FieldSpec, value: String, busy: Boolean, toolId: S
         Column {
             val commit: (String) -> Unit = { onChange(it.take(4000)) }
             val textValue = TextFieldValue(if (calculated) "" else value, keyboardSelection ?: TextRange(value.length))
+            var fieldFocused by remember { mutableStateOf(false) }
             OutlinedTextField(textValue, { changed -> commit(changed.text); onSelectionChanged(changed.selection) }, label = { LatexText(field.label) },
                 enabled = !busy && enabled && (!calculated || unitSelector != null), readOnly = calculated || customKeyboardActive,
                 placeholder = if (calculated) {{ Text("由其他已知量求解") }} else null,
-                modifier = Modifier.fillMaxWidth().onFocusChanged {
-                    if (it.isFocused && !busy && enabled && !calculated) {
-                        onKeyboardFocus(field.key, field.inputKind, value, textValue.selection.start, textValue.selection.end, commit)
-                    }
-                }, shape = MaterialTheme.shapes.medium, minLines = if (field.multiline) 3 else 1,
+                modifier = chemistryCursorModifier(
+                    Modifier.fillMaxWidth().onFocusChanged {
+                        fieldFocused = it.isFocused
+                        if (it.isFocused && !busy && enabled && !calculated) {
+                            onKeyboardFocus(field.key, field.inputKind, value, textValue.selection.start, textValue.selection.end, commit)
+                        }
+                    },
+                    textValue,
+                    customKeyboardActive && fieldFocused,
+                ), shape = MaterialTheme.shapes.medium, minLines = if (field.multiline) 3 else 1,
                 maxLines = if (field.multiline) 8 else 1, singleLine = !field.multiline,
                 colors = OutlinedTextFieldDefaults.colors(cursorColor = MaterialTheme.colorScheme.primary),
                 supportingText = if (field.hint.isNotBlank()) {{ LatexText(field.hint) }} else null,

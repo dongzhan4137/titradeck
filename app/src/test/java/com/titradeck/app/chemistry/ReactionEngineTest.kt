@@ -6,6 +6,31 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class ReactionEngineTest {
+    @Test fun balancesEachNonblankLineInInputOrder() {
+        val balance = ReactionTools.tools.single { it.id == "balance" }.calculate
+        val inputs = mapOf("equation" to "H2 + O2 -> H2O\r\n\r\nFe²⁺(aq) -> Fe³⁺(aq) + e⁻")
+        val result = balance(inputs)
+        val expected = "2 H₂ + O₂ → 2 H₂O\nFe²⁺(aq) → Fe³⁺(aq) + e⁻"
+
+        assertEquals(expected, result.value)
+        assertEquals(expected, mathTextForClipboard(result.value))
+        assertEquals(result, displaySavedResult("balance", inputs, result))
+        assertTrue(result.rows.any { it.label == "第 3 行 · 电荷守恒" })
+    }
+
+    @Test fun reportsInvalidInputLineAndKeepsSuccessfulResults() {
+        val balance = ReactionTools.tools.single { it.id == "balance" }.calculate
+        val result = balance(mapOf("equation" to "H2 + O2 -> H2O\n\nH2 -> O2"))
+
+        assertEquals("2 H₂ + O₂ → 2 H₂O", result.value)
+        assertEquals("已配平 1 / 2 条", result.headline)
+        assertTrue(result.rows.any { it.label == "第 3 行" })
+        val failure = assertThrows(IllegalArgumentException::class.java) {
+            balance(mapOf("equation" to "\nH2 -> O2"))
+        }
+        assertTrue(failure.message.orEmpty().startsWith("第 2 行"))
+    }
+
     @Test fun unicodeBracketsAndHydratesHaveCorrectAtomCounts() {
         assertEquals(mapOf("C" to 6, "H" to 12, "O" to 6), FormulaParser.parse("C₆H₁₂O₆").composition)
         assertEquals(mapOf("Fe" to 2, "S" to 3, "O" to 12), FormulaParser.parse("Fe₂(SO₄)₃").composition)

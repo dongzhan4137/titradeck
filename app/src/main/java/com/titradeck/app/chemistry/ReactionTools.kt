@@ -109,7 +109,7 @@ object ReactionTools {
         ToolDefinition(
             id = "balance", title = "化学方程式配平", subtitle = "元素与电荷守恒 · 最简整数系数", category = ToolCategory.CORE,
             formula = "Aν = 0；反应前后各元素原子数与总电荷相等",
-            fields = listOf(FieldSpec("equation", "反应方程式", "Fe2(SO4)3 + KOH -> Fe(OH)3 + K2SO4", "用 + 分隔物种；用 -> 或 → 分隔两侧", multiline = true, inputKind = InputKind.CHEMICAL_EQUATION)),
+            fields = listOf(FieldSpec("equation", "反应方程式（每行一条）", "Fe2(SO4)3 + KOH -> Fe(OH)3 + K2SO4", "用 + 分隔物种；用 -> 或 → 分隔两侧", multiline = true, inputKind = InputKind.CHEMICAL_EQUATION)),
             calculate = ::calculateBalance,
         ),
         ToolDefinition(
@@ -157,23 +157,51 @@ object ReactionTools {
     }
 
     private fun calculateBalance(values: Map<String, String>): CalculationResult {
-        val equation = EquationBalancer.balance(values["equation"].orEmpty())
+        val equations = mutableListOf<Pair<Int, BalancedEquation>>()
+        val errors = mutableListOf<ResultRow>()
+        values["equation"].orEmpty().lineSequence().forEachIndexed { index, line ->
+            if (line.isNotBlank()) {
+                try {
+                    equations += (index + 1) to EquationBalancer.balance(line)
+                } catch (error: IllegalArgumentException) {
+                    errors += ResultRow("第 ${index + 1} 行", error.message ?: "无法配平")
+                }
+            }
+        }
+        require(equations.isNotEmpty() || errors.isNotEmpty()) { "请输入反应物 → 生成物，例如 H2 + O2 -> H2O" }
+        require(equations.isNotEmpty()) { errors.joinToString("\n") { "${it.label}：${it.value}" } }
+
+        val total = equations.size + errors.size
+        val rows = errors + equations.flatMap { (line, equation) ->
+            balanceRows(equation, prefix = if (total > 1) "第 $line 行 · " else "")
+        }
+        val ratios = equations.map { (line, equation) ->
+            val prefix = if (total > 1) "第 $line 行的" else ""
+            "将${prefix}唯一比例解化为最简正整数比：${equation.coefficients.joinToString(" : ")}。"
+        }
+        return CalculationResult(
+            if (total == 1) "最简整数配平" else "已配平 ${equations.size} / $total 条",
+            equations.joinToString("\n") { (_, equation) -> displayChemicalEquation(equation) },
+            rows = rows,
+            steps = listOf("解析每个物种的元素组成与电荷。", "建立元素及电荷守恒线性方程组 Aν = 0，使用精确有理数消元。") +
+                ratios + "逐项复核左右两侧的原子数与总电荷。",
+            notes = listOf("配平只验证守恒，不判断反应是否自发、实际发生或产物是否正确。", "离子推荐写为 Fe^3+、SO4^2-，电子写为 e^-；多个独立解会要求进一步限定反应。"),
+        )
+    }
+
+    private fun balanceRows(equation: BalancedEquation, prefix: String): List<ResultRow> {
         val elements = equation.species.flatMap { it.parsed.composition.keys }.distinct()
         val rows = elements.map { element ->
             val left = equation.reactants.indices.sumOf { equation.coefficients[it].toLong() * (equation.reactants[it].parsed.composition[element] ?: 0) }
             val right = equation.products.indices.sumOf { equation.coefficients[it + equation.reactants.size].toLong() * (equation.products[it].parsed.composition[element] ?: 0) }
-            ResultRow("$element 守恒", "$left = $right", "个原子")
+            ResultRow("$prefix$element 守恒", "$left = $right", "个原子")
         }.toMutableList()
         if (equation.species.any { it.parsed.charge != 0 }) {
             val leftCharge = equation.reactants.indices.sumOf { equation.coefficients[it].toLong() * equation.reactants[it].parsed.charge }
             val rightCharge = equation.products.indices.sumOf { equation.coefficients[it + equation.reactants.size].toLong() * equation.products[it].parsed.charge }
-            rows += ResultRow("电荷守恒", "$leftCharge = $rightCharge", "e")
+            rows += ResultRow("${prefix}电荷守恒", "$leftCharge = $rightCharge", "e")
         }
-        return CalculationResult(
-            "最简整数配平", displayChemicalEquation(equation), rows = rows,
-            steps = listOf("解析每个物种的元素组成与电荷。", "建立元素及电荷守恒线性方程组 Aν = 0，使用精确有理数消元。", "将唯一比例解化为最简正整数比：${equation.coefficients.joinToString(" : ")}。", "逐项复核左右两侧的原子数与总电荷。"),
-            notes = listOf("配平只验证守恒，不判断反应是否自发、实际发生或产物是否正确。", "离子推荐写为 Fe^3+、SO4^2-，电子写为 e^-；多个独立解会要求进一步限定反应。"),
-        )
+        return rows
     }
 
     private fun calculateStoichiometry(values: Map<String, String>): CalculationResult {

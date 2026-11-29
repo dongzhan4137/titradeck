@@ -30,7 +30,8 @@ import com.titradeck.app.R
 
 @Composable
 internal fun SettingsScreen(backgroundHex: String?, appearance: String, themeHex: String?,
-    onBackground: (String?) -> Unit, onAppearance: (String) -> Unit, onThemeColor: (String?) -> Unit) {
+    onBackground: (String?) -> Unit, onAppearance: (String) -> Unit, onThemeColor: (String?) -> Unit,
+    useSystemKeyboard: Boolean = false, onKeyboardMode: (Boolean) -> Unit = {}) {
     var customMode by rememberSaveable { mutableStateOf(backgroundHex != null) }
     var draft by rememberSaveable { mutableStateOf(backgroundHex ?: "#F4F6FA") }
     var invalid by rememberSaveable { mutableStateOf(false) }
@@ -107,6 +108,11 @@ internal fun SettingsScreen(backgroundHex: String?, appearance: String, themeHex
             listOf("system" to "跟随系统", "light" to "浅色", "dark" to "深色").forEach { (value, label) ->
                 FilterChip(selected = appearance == value, onClick = { onAppearance(value) }, label = { Text(label) })
             }
+        } }
+        item { Text("输入键盘", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp)) }
+        item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            FilterChip(selected = !useSystemKeyboard, onClick = { onKeyboardMode(false) }, label = { Text("专用键盘") })
+            FilterChip(selected = useSystemKeyboard, onClick = { onKeyboardMode(true) }, label = { Text("系统键盘") })
         } }
         item { Text("背景颜色", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp)) }
         item {

@@ -40,6 +40,9 @@ class AppStore(context: Context) : SQLiteOpenHelper(context.applicationContext, 
     var appearance: String
         get() = preferences.getString("appearance", "system") ?: "system"
         set(value) { preferences.edit { putString("appearance", value) } }
+    var useSystemKeyboard: Boolean
+        get() = preferences.getBoolean("useSystemKeyboard", false)
+        set(value) { preferences.edit { putBoolean("useSystemKeyboard", value) } }
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE history (id TEXT PRIMARY KEY, tool_id TEXT NOT NULL, title TEXT NOT NULL, timestamp INTEGER NOT NULL, inputs TEXT NOT NULL, result TEXT NOT NULL, formula TEXT NOT NULL)")
         db.execSQL("CREATE INDEX history_time ON history(timestamp DESC)")

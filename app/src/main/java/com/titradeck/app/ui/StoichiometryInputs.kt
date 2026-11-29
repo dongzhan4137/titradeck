@@ -100,6 +100,7 @@ private fun KnownAmountInputs(label: String, value: String, enabled: Boolean, on
             }
             val formulaId = "amounts:$index:formula"
             val formulaValue = TextFieldValue(amount.formula, keyboardSelection(formulaId) ?: TextRange(amount.formula.length))
+            var formulaFocused by remember { mutableStateOf(false) }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -113,11 +114,16 @@ private fun KnownAmountInputs(label: String, value: String, enabled: Boolean, on
                             onSelectionChanged(formulaId, changed.selection)
                         }
                     },
-                    modifier = Modifier.weight(1f).onFocusChanged {
-                        if (it.isFocused && enabled) {
-                            onKeyboardFocus(formulaId, InputKind.CHEMICAL_FORMULA, amount.formula, formulaValue.selection.start, formulaValue.selection.end) { formula -> updateFormula(formula) }
-                        }
-                    },
+                    modifier = chemistryCursorModifier(
+                        Modifier.weight(1f).onFocusChanged {
+                            formulaFocused = it.isFocused
+                            if (it.isFocused && enabled) {
+                                onKeyboardFocus(formulaId, InputKind.CHEMICAL_FORMULA, amount.formula, formulaValue.selection.start, formulaValue.selection.end) { formula -> updateFormula(formula) }
+                            }
+                        },
+                        formulaValue,
+                        customKeyboardActive(formulaId) && formulaFocused,
+                    ),
                     enabled = enabled,
                     readOnly = customKeyboardActive(formulaId),
                     colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(cursorColor = MaterialTheme.colorScheme.primary),
@@ -162,6 +168,7 @@ private fun QuantityInput(
     val latestQuantity by rememberUpdatedState(quantity)
     val updateNumber by rememberUpdatedState<(String) -> Unit> { number -> onChange(latestQuantity.copy(number = number)) }
     val textValue = TextFieldValue(quantity.number, keyboardSelection(id) ?: TextRange(quantity.number.length))
+    var fieldFocused by remember { mutableStateOf(false) }
     OutlinedTextField(
         value = textValue,
         onValueChange = { changed ->
@@ -170,11 +177,16 @@ private fun QuantityInput(
                 onSelectionChanged(id, changed.selection)
             }
         },
-        modifier = modifier.onFocusChanged {
-            if (it.isFocused && enabled) {
-                onKeyboardFocus(id, InputKind.NUMBER, quantity.number, textValue.selection.start, textValue.selection.end) { number -> updateNumber(number) }
-            }
-        },
+        modifier = chemistryCursorModifier(
+            modifier.onFocusChanged {
+                fieldFocused = it.isFocused
+                if (it.isFocused && enabled) {
+                    onKeyboardFocus(id, InputKind.NUMBER, quantity.number, textValue.selection.start, textValue.selection.end) { number -> updateNumber(number) }
+                }
+            },
+            textValue,
+            customKeyboardActive(id) && fieldFocused,
+        ),
         enabled = enabled,
         readOnly = customKeyboardActive(id),
         colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(cursorColor = MaterialTheme.colorScheme.primary),
