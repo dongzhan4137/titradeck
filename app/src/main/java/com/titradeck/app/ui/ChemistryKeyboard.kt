@@ -7,6 +7,10 @@ import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,10 +34,12 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,15 +47,23 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.TextUnit
 import com.titradeck.app.chemistry.InputKind
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun chemistryCursorModifier(base: Modifier, value: TextFieldValue, visible: Boolean): Modifier {
@@ -159,11 +173,61 @@ internal fun ChemistryKeyboard(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 KeyButton("", Modifier.weight(1f).height(38.dp), "空格") { onInsert(" ") }
-                KeyButton("⌫", Modifier.width(52.dp).height(38.dp), "删除", 20.sp) { onDelete() }
+                DeleteKeyButton(Modifier.width(52.dp).height(38.dp), onDelete)
                 IconKeyButton(Modifier.width(52.dp).height(38.dp), "换行", onNewline) {
                     ReturnKeyIcon(Modifier.size(20.dp))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DeleteKeyButton(modifier: Modifier, onDelete: () -> Unit) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val currentOnDelete by rememberUpdatedState(onDelete)
+    val longPressTimeout = LocalViewConfiguration.current.longPressTimeoutMillis
+
+    Surface(
+        modifier = modifier.semantics {
+            contentDescription = "删除"
+            role = Role.Button
+            onClick {
+                currentOnDelete()
+                true
+            }
+        }.indication(interactionSource, ripple()).pointerInput(longPressTimeout) {
+            detectTapGestures(onPress = { position ->
+                val press = PressInteraction.Press(position)
+                interactionSource.emit(press)
+                var released = false
+                try {
+                    coroutineScope {
+                        currentOnDelete()
+                        val repeatJob = launch {
+                            delay(longPressTimeout)
+                            while (true) {
+                                currentOnDelete()
+                                delay(75)
+                            }
+                        }
+                        try {
+                            released = tryAwaitRelease()
+                        } finally {
+                            repeatJob.cancel()
+                        }
+                    }
+                } finally {
+                    interactionSource.tryEmit(if (released) PressInteraction.Release(press) else PressInteraction.Cancel(press))
+                }
+            })
+        },
+        color = Color.White,
+        contentColor = Color.Black,
+        shape = RoundedCornerShape(8.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text("⌫", fontSize = 20.sp, textAlign = TextAlign.Center, maxLines = 1)
         }
     }
 }
