@@ -78,13 +78,17 @@ class WorkflowTest {
         compose.onNodeWithText("化学，有据可算").assertExists()
     }
 
-    @Test fun periodicTableMarksElementsWithoutStableIsotopes() {
+    @Test fun periodicTableUsesSchoolRadioactivityMarkers() {
         compose.onNodeWithText("参考", substring = false).performClick()
-        compose.onNodeWithTag("reference_list").performScrollToNode(hasText("* 表示没有稳定同位素 · 类金属按非金属颜色显示"))
-        compose.onNodeWithText("* 表示没有稳定同位素 · 类金属按非金属颜色显示").assertExists()
+        compose.onNodeWithTag("reference_list").performScrollToNode(hasText("* 表示放射性元素 · 分类与标记按中学课本惯例"))
+        compose.onNodeWithText("* 表示放射性元素 · 分类与标记按中学课本惯例").assertExists()
         val search = compose.onNodeWithText("搜索符号、名称或原子序数")
         search.performScrollTo().performTextReplacement("83")
-        compose.onNodeWithTag("radioactive_marker_Bi", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("element_symbol_Bi", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("radioactive_marker_Bi", useUnmergedTree = true).assertDoesNotExist()
+        search.performTextReplacement("84")
+        compose.onNodeWithTag("radioactive_marker_Po", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("原子序数 84  ·  金属").assertExists()
         search.performTextReplacement("92")
         compose.onNodeWithTag("radioactive_marker_U", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("铀 · Uranium").performClick()

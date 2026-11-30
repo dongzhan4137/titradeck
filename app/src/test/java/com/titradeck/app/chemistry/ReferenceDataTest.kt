@@ -32,10 +32,17 @@ class ReferenceDataTest {
         assertEquals(PeriodicColorGroup.NONMETAL, Elements.bySymbol.getValue("Si").periodicColorGroup)
         assertEquals(PeriodicColorGroup.METAL, Elements.bySymbol.getValue("Fe").periodicColorGroup)
         assertEquals(PeriodicColorGroup.METAL, Elements.bySymbol.getValue("La").periodicColorGroup)
+        for (symbol in listOf("Ge", "Sb", "Po")) {
+            assertEquals("金属", Elements.bySymbol.getValue(symbol).periodicCategory)
+            assertEquals(PeriodicColorGroup.METAL, Elements.bySymbol.getValue(symbol).periodicColorGroup)
+        }
         assertEquals(PeriodicColorGroup.NOBLE_GAS, Elements.bySymbol.getValue("Rn").periodicColorGroup)
         assertEquals(PeriodicColorGroup.entries.toSet(), Elements.all.map { it.periodicColorGroup }.toSet())
         val expected = setOf(43, 61) + (83..118)
         assertEquals(expected, Elements.all.filter { it.hasNoStableIsotopes }.map { it.atomicNumber }.toSet())
+        val schoolMarkers = setOf(43, 61) + (84..118)
+        assertEquals(schoolMarkers, Elements.all.filter { it.isRadioactiveInSchoolTable }.map { it.atomicNumber }.toSet())
+        assertFalse(Elements.bySymbol.getValue("Bi").isRadioactiveInSchoolTable)
         assertFalse(Elements.bySymbol.getValue("U").massIsRepresentative)
         assertTrue(Elements.bySymbol.getValue("U").hasNoStableIsotopes)
     }

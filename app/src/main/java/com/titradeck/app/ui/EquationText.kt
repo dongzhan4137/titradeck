@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -23,22 +22,15 @@ import androidx.compose.ui.unit.sp
 import com.titradeck.app.chemistry.mathTextToLatex
 import ru.noties.jlatexmath.JLatexMathDrawable
 
-/** Renders each balanced equation in TeX, wrapping at word boundaries when necessary. */
+/** Renders a batch at one shared TeX size, wrapping at word boundaries when necessary. */
 @Composable
 fun EquationText(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
-    val equations = remember(text) { text.lines() }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        equations.forEach { equation -> EquationLine(equation, style, color) }
-    }
-}
-
-@Composable
-private fun EquationLine(text: String, style: TextStyle, color: Color) {
     val density = LocalDensity.current
+    val equations = remember(text) { text.lines() }
     val initialSize = if (style.fontSize.isUnspecified) 20f else style.fontSize.value
-    BoxWithConstraints {
+    BoxWithConstraints(modifier) {
         val widthPx = constraints.maxWidth
-        val lines = remember(text, initialSize, color, widthPx, density.density, density.fontScale) {
+        val (fontSize, scale, renderedEquations) = remember(equations, initialSize, color, widthPx, density.density, density.fontScale) {
             fun drawable(value: String, size: Float): JLatexMathDrawable? {
                 val equation = value.replace("→", "=").replace("⇌", "=")
                 val expression = mathTextToLatex(equation).replace("=", "\\mathrel{\\scalebox{1.6}[1]{=}}")
@@ -49,43 +41,54 @@ private fun EquationLine(text: String, style: TextStyle, color: Color) {
             }
             var fontSize = initialSize
             val minimumSize = minOf(initialSize, 14f)
-            var whole = drawable(text, fontSize)
-            while (whole != null && whole.intrinsicWidth > widthPx && fontSize > minimumSize) {
+            var wholeEquations = equations.map { drawable(it, fontSize) }
+            while (wholeEquations.any { it != null && it.intrinsicWidth > widthPx } && fontSize > minimumSize) {
                 fontSize = maxOf(minimumSize, fontSize - 1f)
-                whole = drawable(text, fontSize)
+                wholeEquations = equations.map { drawable(it, fontSize) }
             }
-            if (whole == null || whole.intrinsicWidth <= widthPx) {
-                listOfNotNull(whole)
-            } else {
-                val result = mutableListOf<JLatexMathDrawable>()
-                var current = ""
-                text.trim().split(Regex("\\s+")).forEach { word ->
-                    val next = if (current.isEmpty()) word else "$current $word"
-                    val nextDrawable = drawable(next, fontSize)
-                    if (current.isNotEmpty() && nextDrawable != null && nextDrawable.intrinsicWidth > widthPx) {
-                        drawable(current, fontSize)?.let(result::add)
-                        current = word
-                    } else {
-                        current = next
+            val rendered = equations.zip(wholeEquations).map { (equation, whole) ->
+                if (whole == null || whole.intrinsicWidth <= widthPx) {
+                    listOfNotNull(whole)
+                } else {
+                    val result = mutableListOf<JLatexMathDrawable>()
+                    var current = ""
+                    equation.trim().split(Regex("\\s+")).forEach { word ->
+                        val next = if (current.isEmpty()) word else "$current $word"
+                        val nextDrawable = drawable(next, fontSize)
+                        if (current.isNotEmpty() && nextDrawable != null && nextDrawable.intrinsicWidth > widthPx) {
+                            drawable(current, fontSize)?.let(result::add)
+                            current = word
+                        } else {
+                            current = next
+                        }
                     }
+                    drawable(current, fontSize)?.let(result::add)
+                    result
                 }
-                drawable(current, fontSize)?.let(result::add)
-                result
             }
+            // An unbreakable species may still exceed the width after wrapping.
+            // Apply its required scale to the entire batch to preserve equal text sizes.
+            val widestLine = rendered.flatten().maxOfOrNull { it.intrinsicWidth } ?: 0
+            val batchScale = if (widestLine > widthPx) widthPx.toFloat() / widestLine else 1f
+            Triple(fontSize, batchScale, rendered)
         }
-        if (lines.isEmpty()) {
-            LatexText(text, style = style, color = color, forceFormula = true)
-        } else {
-            Column(Modifier.semantics { contentDescription = text }) {
-                lines.forEach { drawable ->
-                    val width = minOf(drawable.intrinsicWidth, widthPx).toFloat()
-                    val scale = width / drawable.intrinsicWidth
-                    Canvas(Modifier.size(with(density) { width.toDp() }, with(density) { (drawable.intrinsicHeight * scale).toDp() })) {
-                        drawIntoCanvas { canvas ->
-                            canvas.save()
-                            canvas.scale(scale, scale)
-                            drawable.draw(canvas.nativeCanvas)
-                            canvas.restore()
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            renderedEquations.forEachIndexed { index, lines ->
+                if (lines.isEmpty()) {
+                    LatexText(equations[index], style = style.copy(fontSize = (fontSize * scale).sp), color = color, forceFormula = true)
+                } else {
+                    Column(Modifier.semantics { contentDescription = equations[index] }) {
+                        lines.forEach { drawable ->
+                            val width = drawable.intrinsicWidth * scale
+                            val height = drawable.intrinsicHeight * scale
+                            Canvas(Modifier.size(with(density) { width.toDp() }, with(density) { height.toDp() })) {
+                                drawIntoCanvas { canvas ->
+                                    canvas.save()
+                                    canvas.scale(scale, scale)
+                                    drawable.draw(canvas.nativeCanvas)
+                                    canvas.restore()
+                                }
+                            }
                         }
                     }
                 }

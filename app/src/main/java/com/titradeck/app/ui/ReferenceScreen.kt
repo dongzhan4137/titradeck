@@ -54,7 +54,7 @@ fun ReferenceScreen(onUse: (ReferenceEntry) -> Unit) {
                         }
                     }
                 } }
-                item { Text("* 表示没有稳定同位素 · 类金属按非金属颜色显示", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item { Text("* 表示放射性元素 · 分类与标记按中学课本惯例", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 item { Text("原子量：CIAAW 简化标准原子量；其他性质：PubChem。无标准原子量的元素使用注明的代表同位素质量。缺失性质不会用估算值填补。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             } else {
                 val matching = Elements.all.filter { it.symbol.contains(query, true) || it.name.contains(query) || it.englishName.contains(query, true) || it.atomicNumber.toString() == query }
@@ -63,7 +63,7 @@ fun ReferenceScreen(onUse: (ReferenceEntry) -> Unit) {
                     Card(onClick = { selected = element }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                         Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                             ElementSymbol(element, 28.sp, MaterialTheme.colorScheme.primary)
-                            Column(Modifier.weight(1f)) { Text("${element.name} · ${element.englishName}", style = MaterialTheme.typography.titleMedium); Text("原子序数 ${element.atomicNumber}  ·  ${element.category}", style = MaterialTheme.typography.bodySmall) }
+                            Column(Modifier.weight(1f)) { Text("${element.name} · ${element.englishName}", style = MaterialTheme.typography.titleMedium); Text("原子序数 ${element.atomicNumber}  ·  ${element.periodicCategory}", style = MaterialTheme.typography.bodySmall) }
                             Text(compact(element.atomicMass), style = MaterialTheme.typography.bodyMedium)
                         }
                     }
@@ -127,11 +127,11 @@ private fun elementTint(group: PeriodicColorGroup): Color = when (group) {
 
 @Composable
 private fun ElementSymbol(element: Element, size: TextUnit, color: Color) {
-    val description = if (element.hasNoStableIsotopes) "${element.name} ${element.symbol}，没有稳定同位素" else "${element.name} ${element.symbol}"
+    val description = if (element.isRadioactiveInSchoolTable) "${element.name} ${element.symbol}，放射性元素" else "${element.name} ${element.symbol}"
     Row(Modifier.testTag("element_symbol_${element.symbol}").semantics(mergeDescendants = true) { contentDescription = description },
         verticalAlignment = Alignment.Top) {
         Text(element.symbol, fontSize = size, lineHeight = size * 1.2f, fontWeight = FontWeight.Bold, color = color)
-        if (element.hasNoStableIsotopes) Text("*", modifier = Modifier.testTag("radioactive_marker_${element.symbol}"),
+        if (element.isRadioactiveInSchoolTable) Text("*", modifier = Modifier.testTag("radioactive_marker_${element.symbol}"),
             fontSize = size * .55f, lineHeight = size * .65f, fontWeight = FontWeight.Bold, color = color)
     }
 }
@@ -146,7 +146,7 @@ private fun ElementDialog(element: Element, onDismiss: () -> Unit) {
         text = { SelectionContainer { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val rows = listOf(
                 "原子序数" to element.atomicNumber.toString(), "原子量" to compact(element.atomicMass),
-                "周期 / 族" to "${element.period} / ${element.group?.toString() ?: "f 区"}", "分类" to element.category,
+                "周期 / 族" to "${element.period} / ${element.group?.toString() ?: "f 区"}", "分类" to element.periodicCategory,
                 "电子排布" to (element.electronConfiguration ?: "暂无可靠数据"),
                 "电负性（Pauling）" to (element.electronegativity?.let(::compact) ?: "暂无可靠数据"),
                 "常见氧化态" to (element.oxidationStates ?: "暂无可靠数据"),
