@@ -13,7 +13,10 @@ TitraDeck 是一款面向化学学习和日常计算的 Android 工作台。计�
 ## 下载安装
 
 当前正式版为 **1.1.0**，需要 Android 8.0 或更新版本。
-下载 `TitraDeck-1.1.0.apk` 后，在手机上打开安装，也可以从源码构建。[GitHub 下载](https://github.com/dongzhan4137/titradeck/releases/download/v1.1.0/TitraDeck-1.1.0.apk) · [官网下载](https://titradeck.dongzhan.ink/#download)
+
+下载 `TitraDeck-1.1.0.apk` 后，在手机上打开安装，也可以从源码构建。
+
+[GitHub 下载](https://github.com/dongzhan4137/titradeck/releases/download/v1.1.0/TitraDeck-1.1.0.apk) · [官网下载](https://titradeck.dongzhan.ink/#download)
 
 ## 1.1.0 更新
 
