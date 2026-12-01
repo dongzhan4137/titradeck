@@ -16,6 +16,7 @@ data class FieldSpec(
     val multiline: Boolean = false,
     val unitKey: String? = null,
     val inputKind: InputKind = InputKind.NUMBER,
+    val inputRows: InputRowsSpec? = null,
 )
 data class ResultRow(val label: String, val value: String, val unit: String = "")
 data class MoleculeAtom(val symbol: String, val x: Float, val y: Float, val z: Float = 0f,

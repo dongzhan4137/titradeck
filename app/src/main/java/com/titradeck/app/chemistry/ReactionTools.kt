@@ -131,7 +131,7 @@ object ReactionTools {
             id = "empirical", title = "经验式与分子式", subtitle = "由元素分析数据推导最简组成", category = ToolCategory.CORE,
             formula = "nᵢ ∝ wᵢ/Aᵣ,ᵢ；分子式倍数 k = M分子/M经验式",
             fields = listOf(
-                FieldSpec("percentages", "元素质量百分比（每行一项）", "C: 40.00\nH: 6.71\nO: 53.29", "如 C: 40.00；数值单位为 %", multiline = true, inputKind = InputKind.CHEMICAL_FORMULA),
+                FieldSpec("percentages", "元素质量百分比", "C: 40.00\nH: 6.71\nO: 53.29", inputRows = InputRowsSpec.EMPIRICAL),
                 FieldSpec("molarMass", "分子摩尔质量（可选）", "180.156", "留空只求经验式", unitKey = "molarMassUnit"),
                 FieldSpec("molarMassUnit", "摩尔质量单位", "g/mol", choices = molarMassFactors.keys.map { Choice(it, it) }),
                 FieldSpec("tolerance", "允许组成偏差 / 百分点", "0.15", "用于处理元素分析数据的舍入误差"),
@@ -284,13 +284,14 @@ object ReactionTools {
 
     private fun calculateEmpirical(values: Map<String, String>): CalculationResult {
         val composition = linkedMapOf<String, Double>()
-        val lines = values["percentages"].orEmpty().lines().map(String::trim).filter(String::isNotEmpty)
-        for (line in lines) {
-            val parts = line.split(Regex("[:：=]"), limit = 2)
-            require(parts.size == 2) { "格式应为 元素: 质量百分比，例如 C: 40.00" }
+        val percentages = InputRowsSpec.EMPIRICAL.rowsForCalculation(
+            values["percentages"].orEmpty(), "元素质量百分比", "请填写至少一种元素的质量百分比。",
+        )
+        for ((index, parts) in percentages) {
             val symbol = parts[0].trim()
-            require(!composition.containsKey(symbol)) { "元素 $symbol 重复输入" }
-            composition[symbol] = positiveNumber(parts[1].trim().removeSuffix("%"), "$symbol 的质量百分比")
+            require(Elements.bySymbol.containsKey(symbol)) { "第 ${index + 1} 行的元素符号无效：$symbol。" }
+            require(!composition.containsKey(symbol)) { "第 ${index + 1} 行的元素 $symbol 重复输入。" }
+            composition[symbol] = positiveNumber(parts[1], "第 ${index + 1} 行的质量百分比")
         }
         val empirical = EmpiricalFormulaSolver.solve(composition, positiveNumber(values["tolerance"] ?: "0.15", "允许偏差"))
         val rows = mutableListOf(ResultRow("经验式", displayChemicalFormula(empirical.formula)), ResultRow("经验式摩尔质量", reactionFormat(empirical.molarMass), "g/mol"), ResultRow("最大组成拟合偏差", reactionFormat(empirical.maximumPercentError), "百分点"))

@@ -62,6 +62,7 @@ private data class KeyboardTarget(
     val selectionStart: Int,
     val selectionEnd: Int,
     val commit: (String) -> Unit,
+    val accepts: (String) -> Boolean,
 )
 
 @Composable
@@ -295,9 +296,9 @@ private fun CalculatorScreen(tool: ToolDefinition, values: Map<String, String>, 
     val scope = rememberCoroutineScope()
     val fieldsByKey = remember(tool) { tool.fields.associateBy { it.key } }
     var keyboardTarget by remember(tool) { mutableStateOf<KeyboardTarget?>(null) }
-    fun showKeyboard(id: String, kind: InputKind, text: String, selectionStart: Int, selectionEnd: Int, commit: (String) -> Unit) {
+    fun showKeyboard(id: String, kind: InputKind, text: String, selectionStart: Int, selectionEnd: Int, commit: (String) -> Unit, accepts: (String) -> Boolean = { true }) {
         if (useSystemKeyboard) return
-        keyboardTarget = KeyboardTarget(id, kind, text, selectionStart.coerceIn(0, text.length), selectionEnd.coerceIn(0, text.length), commit)
+        keyboardTarget = KeyboardTarget(id, kind, text, selectionStart.coerceIn(0, text.length), selectionEnd.coerceIn(0, text.length), commit, accepts)
         keyboard?.hide()
     }
     fun syncKeyboard(id: String, text: String) {
@@ -318,6 +319,7 @@ private fun CalculatorScreen(tool: ToolDefinition, values: Map<String, String>, 
         val start = minOf(target.selectionStart, target.selectionEnd).coerceIn(0, target.text.length)
         val end = maxOf(target.selectionStart, target.selectionEnd).coerceIn(start, target.text.length)
         val text = target.text.substring(0, start) + replacement + target.text.substring(end)
+        if (!target.accepts(text)) return
         val cursor = start + replacement.length
         target.commit(text)
         keyboardTarget = target.copy(text = text, selectionStart = cursor, selectionEnd = cursor)
@@ -400,6 +402,34 @@ private fun CalculatorScreen(tool: ToolDefinition, values: Map<String, String>, 
                         onValue(field.key, updated)
                         syncKeyboard(field.key, updated)
                     }
+                } else if (field.inputRows != null) {
+                    val unit = field.unitKey?.let(fieldsByKey::get)
+                    val unitValue = unit?.let { values[it.key] ?: it.defaultValue }
+                    RepeatedInputs(
+                        field = field,
+                        format = field.inputRows,
+                        value = value,
+                        enabled = !busy,
+                        unitLabel = unitValue,
+                        unitSelector = unit?.let { unitField ->
+                            {
+                                UnitDropdown(unitField.label, unitField.choices, unitValue.orEmpty(), !busy) {
+                                    onValue(unitField.key, it)
+                                }
+                            }
+                        },
+                        onKeyboardFocus = { id, kind, cell, accepts, commit ->
+                            showKeyboard(id, kind, cell.text, cell.selection.start, cell.selection.end, commit, accepts)
+                        },
+                        keyboardSelection = { id -> keyboardTarget?.takeIf { it.id == id }?.let { TextRange(it.selectionStart, it.selectionEnd) } },
+                        onSelectionChanged = ::syncKeyboardSelection,
+                        onRemoveRow = {
+                            keyboardTarget = null
+                            focus.clearFocus()
+                            keyboard?.hide()
+                        },
+                        onChange = { updated -> onValue(field.key, updated) },
+                    )
                 } else {
                     val unit = field.unitKey?.let { key -> fieldsByKey[key] }
                         ?.takeIf { it.choices.isNotEmpty() }

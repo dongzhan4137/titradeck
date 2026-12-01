@@ -7,8 +7,9 @@ object PhysicalTools {
     private fun choice(vararg pairs: Pair<String, String>) = pairs.map { Choice(it.first, it.second) }
     private fun field(key: String, label: String, value: String, hint: String = "", unitKey: String? = null) = FieldSpec(key, label, value, hint, unitKey = unitKey)
     private fun select(key: String, label: String, value: String, vararg pairs: Pair<String, String>) = FieldSpec(key, label, value, choices = choice(*pairs))
-    private fun n(input: Map<String, String>, key: String, label: String = key): Double {
-        val value = input[key]?.trim()?.replace('−', '-')?.replace(',', '.')?.toDoubleOrNull()
+    private fun n(input: Map<String, String>, key: String, label: String = key) = n(input[key]?.replace(',', '.'), label)
+    private fun n(text: String?, label: String): Double {
+        val value = text?.trim()?.replace('−', '-')?.toDoubleOrNull()
         require(value != null && value.isFinite()) { "请输入有效的$label（支持 1.2e-3 科学计数法）。" }
         return value
     }
@@ -242,19 +243,23 @@ object PhysicalTools {
     }
 
     private fun quotientTool() = ToolDefinition("reaction_quotient", "反应商与平衡方向", "按各物种活度和计量系数计算 Q，比较 K", ToolCategory.EQUILIBRIUM, "Q = ∏a生成物^ν / ∏a反应物^ν",
-        listOf(FieldSpec("products", "生成物：每行 活度,系数", "0.1,2", "无量纲活度；纯固体/纯液体可省略", multiline = true), FieldSpec("reactants", "反应物：每行 活度,系数", "0.2,1\n0.3,1", multiline = true), field("constant", "同温度同反应方向的 K", "1"))) { input ->
-        fun sumLogs(key: String): Double {
-            val lines = s(input, key).lineSequence().filter { it.isNotBlank() }.toList()
-            require(lines.size in 1..50) { "每一侧请输入 1–50 行活度与系数；若该侧只有纯物质，可输入 1,1。" }
-            return lines.sumOf { line ->
-                val parts = line.trim().split(Regex("[,，;；\\s]+"))
-                require(parts.size == 2) { "每行格式为 活度,系数，例如 0.1,2。" }
-                val activity = pos(parts[0].toDoubleOrNull() ?: throw IllegalArgumentException("活度应为数字。"), "活度")
-                val exponent = pos(parts[1].toDoubleOrNull() ?: throw IllegalArgumentException("系数应为数字。"), "系数")
+        listOf(
+            FieldSpec("products", "生成物", "0.1,2", "纯固体和纯液体可省略。若该侧只有纯物质，可将活度与计量系数均填为 1。", inputRows = InputRowsSpec.PRODUCTS),
+            FieldSpec("reactants", "反应物", "0.2,1\n0.3,1", inputRows = InputRowsSpec.REACTANTS),
+            field("constant", "同温度同反应方向的 K", "1"),
+        )) { input ->
+        fun sumLogs(key: String, group: String, spec: InputRowsSpec): Double {
+            val rows = spec.rowsForCalculation(s(input, key), group, "请填写至少一项${group}的活度与计量系数。")
+            return rows.sumOf { (index, values) ->
+                val activityLabel = "${group}第 ${index + 1} 行的活度"
+                val exponentLabel = "${group}第 ${index + 1} 行的计量系数"
+                val activity = pos(n(values[0], activityLabel), activityLabel)
+                val exponent = pos(n(values[1], exponentLabel), exponentLabel)
                 exponent * ln(activity)
             }
         }
-        val logQ = sumLogs("products") - sumLogs("reactants"); val k = pos(n(input, "constant", "平衡常数"), "K")
+        val logQ = sumLogs("products", "生成物", InputRowsSpec.PRODUCTS) - sumLogs("reactants", "反应物", InputRowsSpec.REACTANTS)
+        val k = pos(n(input, "constant", "平衡常数"), "K")
         val delta = logQ - ln(k)
         val direction = if (abs(delta) < 1e-9) "处于平衡（数值容差内）" else if (delta < 0) "反应自发趋势：正向" else "反应自发趋势：逆向"
         val q = exp(logQ)
@@ -304,19 +309,23 @@ object PhysicalTools {
     }
 
     private fun hessTool() = ToolDefinition("hess", "盖斯定律焓变叠加", "对已知反应乘系数或反向，叠加反应焓", ToolCategory.PHYSICAL, "ΔH目标 = Σ λᵢΔHᵢ",
-        listOf(FieldSpec("reactions", "每行：反应说明 | 乘数 | ΔH", "C + O2 → CO2 | 1 | -393.5\nCO + 0.5O2 → CO2 | -1 | -283.0", "负乘数表示逆反应；ΔH 对应该行反应式的一次化学计量过程", multiline = true, unitKey = "enthalpyUnit", inputKind = InputKind.CHEMICAL_EQUATION), select("enthalpyUnit", "焓变单位", "kJ", "J" to "J", "kJ" to "kJ", "kcal" to "kcal"))) { input ->
+        listOf(
+            FieldSpec("reactions", "已知反应", "C + O2 → CO2 | 1 | -393.5\nCO + 0.5O2 → CO2 | -1 | -283.0",
+                "负乘数表示逆反应。ΔH 对应该行反应式的一次化学计量过程。", unitKey = "enthalpyUnit", inputRows = InputRowsSpec.HESS),
+            select("enthalpyUnit", "焓变单位", "kJ", "J" to "J", "kJ" to "kJ", "kcal" to "kcal"),
+        )) { input ->
         val enthalpyUnit = unit(input, "enthalpyUnit", "kJ"); val enthalpyFactor = factor(enthalpyFactors, enthalpyUnit)
         val text = s(input, "reactions"); require(text.length <= 12000) { "输入过长，请限制为 50 条以内的反应。" }
-        val lines = text.lineSequence().filter { it.isNotBlank() }.toList(); require(lines.size in 1..50) { "请输入 1–50 条已知反应。" }
+        val reactions = InputRowsSpec.HESS.rowsForCalculation(text, "已知反应", "请填写至少一条已知反应。")
         val rows = mutableListOf<ResultRow>(); val steps = mutableListOf<String>(); var total = 0.0
-        lines.forEachIndexed { index, line ->
-            val parts = line.split('|', '｜').map { it.trim() }; require(parts.size == 3 && parts[0].isNotBlank()) { "第 ${index + 1} 行格式应为 反应说明 | 乘数 | ΔH。" }
-            val multiplier = parts[1].toDoubleOrNull() ?: throw IllegalArgumentException("第 ${index + 1} 行乘数必须为数字。")
-            val enthalpy = (parts[2].toDoubleOrNull() ?: throw IllegalArgumentException("第 ${index + 1} 行焓变必须为数字。")) * enthalpyFactor / 1000.0
-            PhysicalMath.finite(multiplier, "乘数"); PhysicalMath.finite(enthalpy, "焓变")
+        reactions.forEach { (index, parts) ->
+            val multiplier = n(parts[1], "第 ${index + 1} 行的乘数")
+            val enthalpyLabel = "第 ${index + 1} 行的焓变"
+            val enthalpy = n(parts[2], enthalpyLabel) * enthalpyFactor / 1000.0
+            PhysicalMath.finite(enthalpy, enthalpyLabel)
             val contribution = multiplier * enthalpy; total += contribution
             rows += row("反应 ${index + 1} 的贡献", contribution * 1000.0 / enthalpyFactor, enthalpyUnit)
-            steps += "${parts[0]}：${f(multiplier)} × (${f(enthalpy * 1000.0 / enthalpyFactor)} $enthalpyUnit) = ${f(contribution * 1000.0 / enthalpyFactor)} $enthalpyUnit。"
+            steps += "${parts[0].trim()}：${f(multiplier)} × (${f(enthalpy * 1000.0 / enthalpyFactor)} $enthalpyUnit) = ${f(contribution * 1000.0 / enthalpyFactor)} $enthalpyUnit。"
         }
         steps += "将上述经过倍乘的反应相加并消去两侧相同物种；对应焓变相加。"
         CalculationResult("组合反应焓变 ΔH", f(total * 1000.0 / enthalpyFactor), "$enthalpyUnit / 所列组合反应", rows, steps, listOf("本工具计算指定线性组合的焓变，不自动求目标反应的组合系数。请先配平各反应并保留物相，确保温度、压力与标准态一致；反向反应的 ΔH 变号，倍乘反应的 ΔH 同比变化。"))

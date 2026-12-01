@@ -239,7 +239,7 @@ private fun SymbolsPage(
 ) {
     val rows = listOf(
         listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
-        listOf("+", "−", "×", "÷", "=", "≈", "^", "·", "(", ")"),
+        listOf("+", "−", "×", "÷", "=", "≈", "^", if (kind == InputKind.NUMBER) "." else "·", "(", ")"),
         listOf("⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹"),
         listOf("₀", "₁", "₂", "₃", "₄", "₅", "₆", "₇", "₈", "₉"),
         if (kind == InputKind.CHEMICAL_EQUATION) {
@@ -252,7 +252,9 @@ private fun SymbolsPage(
         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        rows.forEach { row -> KeyRow(row) { onInsert(it) } }
+        rows.forEach { row ->
+            KeyRow(row) { onInsert(if (kind == InputKind.NUMBER && it == "−") "-" else it) }
+        }
     }
 }
 
