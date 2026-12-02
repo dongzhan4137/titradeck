@@ -14,8 +14,10 @@ import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -183,6 +185,68 @@ internal fun ChemistryKeyboard(
 }
 
 @Composable
+internal fun NumericKeyboard(
+    onInsert: (String) -> Unit,
+    onDelete: () -> Unit,
+    onToggleSign: () -> Unit,
+    onCollapse: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        tonalElevation = 3.dp,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("数字键盘", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                PageIconButton("收起键盘", Modifier.width(48.dp), onCollapse) {
+                    KeyboardCollapseIcon(Modifier.size(18.dp))
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+            Column(
+                modifier = Modifier.fillMaxWidth().height(190.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                NumericKeyRow(listOf("7", "8", "9"), onInsert, end = {
+                    DeleteKeyButton(Modifier.weight(1f).fillMaxHeight(), onDelete)
+                })
+                NumericKeyRow(listOf("4", "5", "6", "−"), onInsert)
+                NumericKeyRow(listOf("1", "2", "3", "+"), onInsert)
+                NumericKeyRow(listOf("±", "0", ".", "EXP"), onInsert, onToggleSign)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.NumericKeyRow(
+    keys: List<String>,
+    onInsert: (String) -> Unit,
+    onToggleSign: (() -> Unit)? = null,
+    end: (@Composable RowScope.() -> Unit)? = null,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().weight(1f),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        keys.forEach { key ->
+            val modifier = Modifier.weight(1f).fillMaxHeight()
+            when (key) {
+                "±" -> KeyButton(key, modifier, "切换正负号", 22.sp) { onToggleSign?.invoke() }
+                "EXP" -> KeyButton(key, modifier, "输入科学计数法指数") { onInsert("e") }
+                "−" -> KeyButton(key, modifier, fontSize = 22.sp) { onInsert("-") }
+                else -> KeyButton(key, modifier, fontSize = if (key.length == 1) 22.sp else 16.sp) { onInsert(key) }
+            }
+        }
+        end?.invoke(this)
+    }
+}
+
+@Composable
 private fun DeleteKeyButton(modifier: Modifier, onDelete: () -> Unit) {
     val interactionSource = remember { MutableInteractionSource() }
     val currentOnDelete by rememberUpdatedState(onDelete)
@@ -239,7 +303,7 @@ private fun SymbolsPage(
 ) {
     val rows = listOf(
         listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
-        listOf("+", "−", "×", "÷", "=", "≈", "^", if (kind == InputKind.NUMBER) "." else "·", "(", ")"),
+        listOf("+", "−", "×", "÷", "=", "≈", "^", "·", "(", ")"),
         listOf("⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹"),
         listOf("₀", "₁", "₂", "₃", "₄", "₅", "₆", "₇", "₈", "₉"),
         if (kind == InputKind.CHEMICAL_EQUATION) {
@@ -252,9 +316,7 @@ private fun SymbolsPage(
         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        rows.forEach { row ->
-            KeyRow(row) { onInsert(if (kind == InputKind.NUMBER && it == "−") "-" else it) }
-        }
+        rows.forEach { row -> KeyRow(row) { onInsert(it) } }
     }
 }
 

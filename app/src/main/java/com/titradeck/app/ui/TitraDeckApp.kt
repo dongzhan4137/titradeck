@@ -337,6 +337,24 @@ private fun CalculatorScreen(tool: ToolDefinition, values: Map<String, String>, 
             keyboardTarget = target.copy(text = nextText, selectionStart = previous, selectionEnd = previous)
         }
     }
+    fun toggleNumericSign() {
+        val target = keyboardTarget?.takeIf { it.kind == InputKind.NUMBER } ?: return
+        val oldText = target.text
+        val nextText = when (oldText.firstOrNull()) {
+            '-', '−' -> oldText.drop(1)
+            '+' -> "-" + oldText.drop(1)
+            else -> "-$oldText"
+        }
+        if (!target.accepts(nextText)) return
+        val delta = nextText.length - oldText.length
+        fun moveCursor(position: Int) = (position + delta).coerceIn(0, nextText.length)
+        target.commit(nextText)
+        keyboardTarget = target.copy(
+            text = nextText,
+            selectionStart = moveCursor(target.selectionStart),
+            selectionEnd = moveCursor(target.selectionEnd),
+        )
+    }
     LaunchedEffect(useSystemKeyboard) {
         if (useSystemKeyboard) {
             keyboardTarget = null
@@ -495,21 +513,32 @@ private fun CalculatorScreen(tool: ToolDefinition, values: Map<String, String>, 
         }
         AnimatedVisibility(visible = keyboardTarget != null, enter = fadeIn(tween(160)), exit = fadeOut(tween(120))) {
             keyboardTarget?.let { target ->
-                ChemistryKeyboard(
-                    kind = target.kind,
-                    onInsert = { text -> replaceKeyboardSelection(text) },
-                    onDelete = { deleteKeyboardSelection() },
-                    onNewline = {
-                        if (fieldsByKey[target.id]?.multiline == true) {
-                            replaceKeyboardSelection("\n")
-                        }
-                    },
-                    onCollapse = {
-                        keyboardTarget = null
-                        focus.clearFocus()
-                        keyboard?.hide()
-                    },
-                )
+                val collapse = {
+                    keyboardTarget = null
+                    focus.clearFocus()
+                    keyboard?.hide()
+                    Unit
+                }
+                if (target.kind == InputKind.NUMBER) {
+                    NumericKeyboard(
+                        onInsert = ::replaceKeyboardSelection,
+                        onDelete = ::deleteKeyboardSelection,
+                        onToggleSign = ::toggleNumericSign,
+                        onCollapse = collapse,
+                    )
+                } else {
+                    ChemistryKeyboard(
+                        kind = target.kind,
+                        onInsert = ::replaceKeyboardSelection,
+                        onDelete = ::deleteKeyboardSelection,
+                        onNewline = {
+                            if (fieldsByKey[target.id]?.multiline == true) {
+                                replaceKeyboardSelection("\n")
+                            }
+                        },
+                        onCollapse = collapse,
+                    )
+                }
             }
         }
     }

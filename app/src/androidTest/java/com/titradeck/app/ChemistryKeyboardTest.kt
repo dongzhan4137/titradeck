@@ -108,7 +108,7 @@ class ChemistryKeyboardTest {
                 Column {
                     Text(text, Modifier.testTag("keyboard_value"))
                     ChemistryKeyboard(
-                        kind = InputKind.NUMBER,
+                        kind = InputKind.CHEMICAL_FORMULA,
                         onInsert = {},
                         onDelete = {
                             text = capturedText.dropLast(1)
